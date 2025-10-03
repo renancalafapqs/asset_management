@@ -1,0 +1,33 @@
+.page {
+  background: white;
+  display: block;
+  margin: 20px;
+  border-radius: 20px;
+  box-shadow: 0 0 0.5cm rgba(0, 0, 0, 0.5);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.page[size="A4"] {
+  width: 29.7cm;
+  height: 21cm;
+}
+
+@media print {
+  body,
+  .page {
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .no-print {
+    display: none;
+  }
+  .container {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}

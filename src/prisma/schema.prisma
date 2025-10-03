@@ -1,0 +1,453 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Subscriber {
+  id          String     @id @unique @default(cuid())
+  status      ABDEnum    @default(ACTIVE)
+  name        String     @db.VarChar(100)
+  email       String     @db.VarChar(150)
+  image       String?
+  office      String?    @db.VarChar(150)
+  providerId  String?    @unique @map("provider_id") @db.VarChar(150)
+  origin      OriginEnum @default(APPLICATION)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt   DateTime?  @updatedAt @map("updated_at")
+  customerId  String     @map("customer_id")
+  customer    Customer   @relation(fields: [customerId], references: [id])
+  exchanges   Exchange[]
+  terms       Term[]     @relation(name: "subscriber_term")
+  signedTerms Term[]     @relation(name: "signed_by_term")
+
+  @@unique([email, providerId])
+  @@map("subscribers")
+}
+
+model Department {
+  id        String     @id @unique @default(cuid())
+  status    ABDEnum    @default(ACTIVE)
+  cc        String
+  initials  String     @db.VarChar(20)
+  name      String     @db.VarChar(200)
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime?  @updatedAt @map("updated_at")
+  exchanges Exchange[]
+
+  @@map("departments")
+}
+
+model Customer {
+  id         String       @id @unique @default(cuid())
+  status     ABDEnum      @default(ACTIVE)
+  email      String       @unique @db.VarChar(200)
+  company    String       @db.VarChar(200)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt  DateTime?    @updatedAt @map("updated_at")
+  subscriber Subscriber[]
+
+  @@unique([email, company])
+  @@map("customers")
+}
+
+model AssetModel {
+  id             String    @id @unique @default(cuid())
+  brand          String    @db.VarChar(70)
+  model          String    @db.VarChar(70)
+  image          String?   @db.VarChar(255)
+  contractItemId String    @map("contract_item_id")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt      DateTime? @updatedAt @map("updated_at")
+  assets         Asset[]
+
+  contractItem ContractItem @relation(fields: [contractItemId], references: [id])
+
+  @@unique([brand, model, contractItemId])
+  @@map("asset_models")
+}
+
+model Asset {
+  id             String       @id @unique @default(cuid())
+  status         AssetStatus  @default(ACTIVE)
+  identifier     String       @unique @db.VarChar(70)
+  serialnumber   String       @db.VarChar(100)
+  assetModelId   String       @map("asset_model_id")
+  registeredIn   DateTime     @default(now()) @map("registered_in") @db.Timestamp(0)
+  returnedIn     DateTime?    @map("returned_in")
+  firstLoanIn    DateTime?    @map("first_loan_in")
+  details        String?
+  parentId       String?      @map("parent_id")
+  contractId     String       @map("contract_id")
+  contractItemId String       @map("contract_item_id")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt      DateTime?    @updatedAt @map("updated_at")
+  assetModel     AssetModel   @relation(fields: [assetModelId], references: [id])
+  contractItem   ContractItem @relation(fields: [contractItemId], references: [id])
+  contract       Contract     @relation(fields: [contractId], references: [id])
+
+  exchanges    Exchange[]
+  maintenances Maintenance[]
+  parent       Asset?        @relation("depends_on", fields: [parentId], references: [id])
+  children     Asset[]       @relation("depends_on")
+
+  @@map("assets")
+}
+
+model Report {
+  id          String       @id @unique @default(cuid())
+  status      ReportStatus @default(PENDING)
+  name        String
+  description String?
+  type        ReportEnum   @default(MEASUREMENT)
+  data        Json?
+  startDate   DateTime
+  endDate     DateTime
+  contractId  String       @map("contract_id")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt   DateTime?    @updatedAt @map("updated_at")
+
+  contract Contract @relation(fields: [contractId], references: [id])
+
+  @@map("reports")
+}
+
+model CalcMem {
+  id                String                @id @unique @default(cuid())
+  name              String                @db.VarChar(60)
+  status            ABDEnum               @default(ACTIVE)
+  adjustment        Float                 @default(0)
+  graceDaysPeriod   Int                   @map("grace_days_period")
+  gracePeriod       Boolean               @default(false) @map("grace_period")
+  closingDay        Int                   @default(26) @map("closing_day")
+  discount          Boolean               @default(false)
+  managementPercent Float                 @default(0) @map("management_percent")
+  progDiscount      CalcMemProgDiscount[]
+
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime?  @updatedAt @map("updated_at")
+  contract  Contract[]
+
+  @@map("calc_mems")
+}
+
+model CalcMemProgDiscount {
+  calcMem        CalcMem      @relation(fields: [calcMemId], references: [id])
+  calcMemId      String       @map("calc_mem_id")
+  progDiscount   ProgDiscount @relation(fields: [progDiscountId], references: [id])
+  progDiscountId String       @map("prog_discount_id")
+  assignedAt     DateTime     @default(now()) @map("assigned_at")
+
+  @@id([calcMemId, progDiscountId])
+  @@map("calc_mems_prog_discounts")
+}
+
+model ProgDiscount {
+  id      String                @id @unique @default(cuid())
+  days    Int
+  percent Float
+  calcMem CalcMemProgDiscount[]
+
+  @@map("prog_discounts")
+}
+
+model Contract {
+  id            String         @id @unique @default(cuid())
+  status        ABDEnum        @default(BLOCKED)
+  identifier    String         @db.VarChar(100)
+  company       String         @db.VarChar(255)
+  telephone     String         @db.VarChar(15)
+  startDate     DateTime       @default(now()) @map("start_date") @db.Timestamp(0)
+  endDate       DateTime?      @map("end_date") @db.Timestamp(0)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt     DateTime?      @updatedAt @map("updated_at")
+  calcMemId     String         @map("calc_mem_id")
+  calcMem       CalcMem        @relation(fields: [calcMemId], references: [id])
+  contractItems ContractItem[]
+  asset         Asset[]
+  exchange      Exchange[]
+  report        Report[]
+
+  @@map("contracts")
+}
+
+model ContractItemType {
+  id           String         @id @unique @default(cuid())
+  name         String         @db.VarChar(100)
+  contractItem ContractItem[]
+
+  @@map("contract_item_types")
+}
+
+model ContractItem {
+  id                 String           @id @unique @default(cuid())
+  status             ABDEnum          @default(ACTIVE)
+  description        String           @db.VarChar(255)
+  icon               String           @db.VarChar(60)
+  rv                 Float
+  contractId         String           @map("contract_id")
+  contractItemTypeId String           @map("contract_item_type_id")
+  gracePeriod        Boolean          @default(false) @map("grace_period")
+  discount           Boolean          @default(false)
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt          DateTime?        @updatedAt @map("updated_at")
+  contract           Contract         @relation(fields: [contractId], references: [id])
+  contractItemType   ContractItemType @relation(fields: [contractItemTypeId], references: [id])
+  asset              Asset[]
+  assetModel         AssetModel[]
+
+  @@map("contract_items")
+}
+
+model Maintenance {
+  id        String    @id @unique @default(cuid())
+  status    ABDEnum   @default(ACTIVE)
+  reason    String
+  startDate DateTime  @default(now()) @map("start_date") @db.Timestamp(0)
+  endDate   DateTime? @map("end_date") @db.Timestamp(0)
+  assetId   String    @map("asset_id")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  asset     Asset     @relation(fields: [assetId], references: [id])
+
+  @@map("maintenances")
+}
+
+model Building {
+  id        String    @id @unique @default(cuid())
+  name      String    @db.VarChar(100)
+  lat       Float?
+  lng       Float?
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt DateTime? @updatedAt @map("updated_at")
+  room      Room[]
+
+  @@map("buildings")
+}
+
+model Room {
+  id           String     @id @unique @default(cuid())
+  name         String     @db.VarChar(100)
+  instructions String?    @db.VarChar(255)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt    DateTime?  @updatedAt @map("updated_at")
+  buildingId   String     @map("building_id")
+  building     Building   @relation(fields: [buildingId], references: [id])
+  exchange     Exchange[]
+
+  @@map("rooms")
+}
+
+model Parameter {
+  id        String    @id @unique @default(cuid())
+  name      String    @unique @db.VarChar(100)
+  value     String?
+  createdAt DateTime  @default(now()) @map("created-at") @db.Timestamp(0)
+  updatedAt DateTime? @updatedAt @map("updated_at")
+
+  @@map("parameters")
+}
+
+model Term {
+  id           String        @id @unique @default(cuid())
+  signed       Boolean       @default(false)
+  subscriberId String        @map("subscriber_id")
+  operation    TermOperation @default(LOAN)
+  signedById   String?       @map("signed_by_id")
+  issuerId     String        @default("clwkj0fvl00013bxtvg9cjsgc") @map("issuer_id")
+  signedAt     DateTime?     @map("signed_at")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt    DateTime?     @updatedAt @map("updated_at")
+  token        String?       @default(cuid())
+  pdf          String?
+  subscriber   Subscriber    @relation(name: "subscriber_term", fields: [subscriberId], references: [id])
+  signedBy     Subscriber?   @relation(name: "signed_by_term", fields: [signedById], references: [id])
+  issuer       User          @relation(name: "issuer_term", fields: [issuerId], references: [id])
+  exchanges    Exchange[]    @relation("exchange_term")
+
+  @@map("terms")
+}
+
+model Exchange {
+  id              String         @id @unique @default(cuid())
+  status          ExchangeStatus @default(LONOTSIGNED)
+  assetId         String         @map("asset_id")
+  subscriberId    String         @map("subscriber_id")
+  departmentId    String         @map("department_id")
+  contractId      String         @map("contract_id")
+  roomId          String         @map("room_id")
+  loanDate        DateTime       @default(now()) @map("loan_date") @db.Timestamp(0)
+  devDate         DateTime?      @map("dev_date") @db.Timestamp(0)
+  pausedDate      DateTime?      @map("paused_date") @db.Timestamp(0)
+  daysOff         Int            @default(0) @map("days_off")
+  critical        Boolean        @default(false)
+  shared          Boolean        @default(false)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt       DateTime?      @updatedAt @map("updated_at")
+  exchangeGroupId String         @map("exchange_group_id")
+  details         String?        @db.LongText
+  tickets         Ticket[]
+  contract        Contract       @relation(fields: [contractId], references: [id])
+  room            Room           @relation(fields: [roomId], references: [id])
+  asset           Asset          @relation(fields: [assetId], references: [id])
+  department      Department     @relation(fields: [departmentId], references: [id])
+  subscriber      Subscriber     @relation(fields: [subscriberId], references: [id])
+  terms           Term[]         @relation("exchange_term")
+
+  @@map("exchanges")
+}
+
+model Ticket {
+  id         String        @id @unique @default(cuid())
+  ticket     String
+  type       TermOperation
+  exchangeId String
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt  DateTime?     @updatedAt @map("updated_at")
+  exchange   Exchange      @relation(fields: [exchangeId], references: [id])
+
+  @@map("tickets")
+}
+
+model User {
+  id            String     @id @unique @default(cuid())
+  status        UserStatus @default(BLOCKED)
+  name          String
+  email         String     @unique
+  emailVerified DateTime?  @map("email_verified")
+  image         String?    @db.LongText
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt     DateTime?  @updatedAt @map("updated_at")
+  accounts      Account[]
+  audits        Audit[]    @relation("audit_user")
+  sessions      Session[]
+  roles         Role[]     @relation("user_role")
+  terms         Term[]     @relation("issuer_term")
+
+  @@map("users")
+}
+
+model Account {
+  userId            String  @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String?
+  access_token      String? @db.LongText
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.LongText
+  session_state     String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Role {
+  id          String    @id @unique @default(cuid())
+  name        String    @unique
+  description String?
+  routes      Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamp(0)
+  updatedAt   DateTime? @updatedAt @map("updated_at")
+  users       User[]    @relation("user_role")
+
+  @@map("roles")
+}
+
+model Session {
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id")
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+  @@map("verification_tokens")
+}
+
+model Audit {
+  id          String   @id @unique @default(cuid())
+  model       String   @db.VarChar(30)
+  method      String   @db.VarChar(30)
+  before      String?  @db.VarChar(255)
+  after       String   @db.VarChar(255)
+  updatedById String   @map("updated_by_id")
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamp(0)
+  updatedBy   User     @relation("audit_user", fields: [updatedById], references: [id])
+
+  @@map("audits")
+}
+
+enum ABDEnum {
+  ACTIVE
+  BLOCKED
+  DISABLED
+}
+
+enum AssetStatus {
+  ACTIVE
+  LOANED
+  MAINTENANCE
+  DISABLED
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  BLOCKED
+  DELETED
+}
+
+enum ExchangeStatus {
+  LONOTSIGNED // Loan not signed
+  PAUSED
+  ACTIVE
+  RTNOTSIGNED // Return not signed
+  FINISHED
+}
+
+enum TermOperation {
+  LOAN
+  RETURN
+  SHIPPING
+}
+
+enum OriginEnum {
+  PROVIDER
+  APPLICATION
+}
+
+enum ReportEnum {
+  MEASUREMENT
+  QUANTITY
+  FINANCE
+  INVENTORY
+}
+
+enum ReportStatus {
+  PENDING
+  PROCESSING
+  FAILED
+  DRAFT
+  FINISHED
+}
