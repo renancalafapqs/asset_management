@@ -1,0 +1,19 @@
+{
+	"folders": [
+		{
+			"path": "../../Users/BRE00048/github/Protheus-PQS"
+		},
+		{
+			"name": "Protheus-PQS-2",
+			"path": "../../Users/BRE00048/github/Protheus-PQS-2"
+		},
+		{
+			"path": "."
+		}
+	],
+	"settings": {
+		"totvsLanguageServer.welcomePage": false,
+		"totvsLanguageServer.askCompileResult": false,
+		"totvsLanguageServer.editor.linter.includes": "C:\\github\\Protheus-PQS\\includes"
+	}
+}

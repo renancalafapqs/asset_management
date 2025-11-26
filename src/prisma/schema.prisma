@@ -115,6 +115,14 @@ model Report {
   @@map("reports")
 }
 
+model Quantit {
+  initials    String       @db.VarChar(5)
+  department  String       @db.VarChar(100)
+  totaldep    Int          @default(0)
+
+  @@map("quantit")
+}
+
 model CalcMem {
   id                String                @id @unique @default(cuid())
   name              String                @db.VarChar(60)

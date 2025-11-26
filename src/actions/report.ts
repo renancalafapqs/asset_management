@@ -1,7 +1,7 @@
 "use server";
 
 import prisma from "@/prisma/db";
-import { _addMeasurementForm } from "@/prisma/zod";
+import { _addMeasurementForm, _addQuantitativeForm } from "@/prisma/zod";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { ReportData, ReportItem } from "@/prisma/types/report";
@@ -318,4 +318,184 @@ export const getJson = async (reportId: string) => {
   if (!report) throw new Error("Relatório não encontrado");
 
   return report.data;
+};
+
+export const addQuantitative = async (
+  values: z.infer<typeof _addQuantitativeForm>
+) => {
+  const validateFields = await _addQuantitativeForm.safeParseAsync(values);
+
+  if (!validateFields.success) {
+    return {
+      error: "Ocorreu um erro ao realizar a consulta",
+    };
+  }
+
+  const { data } = validateFields;
+
+  try {
+    const exchanges = await prisma.exchange.findMany({
+      where: {
+        status: "ACTIVE",
+        ...(data.departmentIds && data.departmentIds.length > 0
+          ? { departmentId: { in: data.departmentIds } }
+          : {}),
+      },
+      select: {
+        departmentId: true,
+        department: {
+          select: {
+            initials: true,
+            cc: true,
+            name: true,
+          },
+        },
+        contract: {
+          select: {
+            identifier: true,
+            company: true,
+            status: true,
+          },
+        },
+        asset: {
+          select: {
+            contractItem: {
+              select: {
+                description: true,
+              },
+            },
+            assetModel: {
+              select: {
+                brand: true,
+                model: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (exchanges.length === 0) {
+      return {
+        error: "Nenhum dado encontrado para os departamentos selecionados",
+      };
+    }
+
+    type EquipmentAccumulator = {
+      equipment: string;
+      contractItem?: string;
+      assetModel?: string;
+      contract?: string;
+      quantity: number;
+    };
+
+    const departmentMap = new Map<
+      string,
+      {
+        departmentId: string;
+        initials: string;
+        department: string;
+        totaldep: number;
+        equipmentDetailsMap: Map<string, EquipmentAccumulator>;
+      }
+    >();
+
+    exchanges.forEach((exchange) => {
+      const department = exchange.department;
+      if (!department) {
+        return;
+      }
+
+      const contractItemDescription =
+        exchange.asset?.contractItem?.description?.trim();
+      const assetModelName = [
+        exchange.asset?.assetModel?.brand?.trim(),
+        exchange.asset?.assetModel?.model?.trim(),
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+      const contractInfo = exchange.contract
+        ? [exchange.contract.identifier, exchange.contract.company, `(${exchange.contract.status})`]
+            .filter(Boolean)
+            .join(" - ")
+        : "";
+
+      const equipmentLabel =
+        contractItemDescription ||
+        assetModelName ||
+        "Equipamento não identificado";
+
+      const departmentEntry = departmentMap.get(exchange.departmentId);
+      const equipmentKey = `${equipmentLabel}::${
+        contractItemDescription ?? ""
+      }::${assetModelName ?? ""}::${contractInfo}`;
+
+      if (!departmentEntry) {
+        const equipmentDetailsMap = new Map<string, EquipmentAccumulator>();
+        equipmentDetailsMap.set(equipmentKey, {
+          equipment: equipmentLabel,
+          contractItem: contractItemDescription,
+          assetModel: assetModelName || undefined,
+          contract: contractInfo || undefined,
+          quantity: 1,
+        });
+
+        departmentMap.set(exchange.departmentId, {
+          departmentId: exchange.departmentId,
+          initials: department.initials,
+          department: `${department.cc} - ${department.name}`,
+          totaldep: 1,
+          equipmentDetailsMap,
+        });
+
+        return;
+      }
+
+      departmentEntry.totaldep += 1;
+
+      const equipmentAccumulator =
+        departmentEntry.equipmentDetailsMap.get(equipmentKey);
+
+      if (equipmentAccumulator) {
+        equipmentAccumulator.quantity += 1;
+      } else {
+        departmentEntry.equipmentDetailsMap.set(equipmentKey, {
+          equipment: equipmentLabel,
+          contractItem: contractItemDescription,
+          assetModel: assetModelName || undefined,
+          contract: contractInfo || undefined,
+          quantity: 1,
+        });
+      }
+    });
+
+    const formattedData = Array.from(departmentMap.values())
+      .map((item) => ({
+        departmentId: item.departmentId,
+        initials: item.initials,
+        department: item.department,
+        totaldep: item.totaldep.toString(),
+        equipmentDetails: Array.from(item.equipmentDetailsMap.values()).sort(
+          (a, b) => b.quantity - a.quantity
+        ),
+      }))
+      .sort((a, b) => a.initials.localeCompare(b.initials));
+
+    if (formattedData.length === 0) {
+      return {
+        error: "Nenhum dado encontrado para os departamentos selecionados",
+      };
+    }
+
+    return {
+      success: "Consulta realizada com sucesso",
+      data: formattedData,
+    };
+  } catch (error) {
+    console.error("Error in addQuantitative:", error);
+    return {
+      error: "Ocorreu um erro ao realizar a consulta",
+    };
+  }
 };

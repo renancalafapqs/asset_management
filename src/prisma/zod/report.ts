@@ -17,3 +17,9 @@ export const _addMeasurementForm = z.object({
   }),
   contractId: z.string(),
 });
+
+export const _addQuantitativeForm = z.object({
+  departmentIds: z.array(z.string()).min(1, {
+    message: "Selecione pelo menos um departamento",
+  }),
+});

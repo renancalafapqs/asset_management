@@ -135,7 +135,7 @@ export const siteConfig: Config = {
         {
           label: "Quantitativo",
           description: "",
-          href: "/admin/reports/quantitative",
+          href: "/admin/reports/quantitative/add",
           icon: "format_list_numbered",
           variant: "ghost",
           showSidebar: true,
