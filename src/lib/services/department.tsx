@@ -24,7 +24,13 @@ export const getAll = cache(async (status?: ABDEnum): Promise<Department[]> => {
 export const getAllPartialInfo = cache(async (status?: ABDEnum): Promise<Option[]> => {
   try {
     const departments = await prisma.department.findMany({
-      where: {
+      select: {
+          id: true,
+          cc: true,
+          initials: true,
+		  name: true,
+        },
+	  where: {
         status: status
       }
     });
@@ -58,7 +64,7 @@ export const toggleStatus = async (value: string, newStatus: ABDEnum) => {
 
   if (!department) {
     return {
-      error: 'Ocorreu um erro ao realizar o departamento',
+      error: 'Ocorreu um erro ao realizar a definição do status do departamento',
     }
   } else {
     revalidatePath('admin/db/departments')
@@ -102,3 +108,33 @@ export const addRecord = async (values: z.infer<typeof _AddDepartmentForm>) => {
     };
   }
 }
+
+
+export const getAllActiveDepartments = cache(async (): Promise<Option[]> => {
+  try {
+    const departments = await prisma.department.findMany({
+      select: {
+          id: true,
+          cc: true,
+          initials: true,
+		  name: true,
+        },
+      where: {
+        status: "ACTIVE"
+      },
+    });
+
+    const options = departments.map((department) => {
+      return {
+        value: department.id,
+        label: `${department.initials} - ${department.name} - ${department.cc}`,
+        disabled: false,
+      };
+    });
+
+    return options;
+  } catch (error) {
+    console.error("Ocorreu um erro:", error);
+    return [];
+  }
+});
